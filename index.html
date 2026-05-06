@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>素材ID批量复制工具</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, "Microsoft YaHei", sans-serif; background: #f5f5f5; padding: 20px; }
+.container { max-width: 760px; margin: 0 auto; }
+h1 { font-size: 20px; margin-bottom: 16px; color: #333; }
+.card { background: #fff; border-radius: 12px; padding: 20px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+.card h2 { font-size: 15px; color: #666; margin-bottom: 12px; }
+.drop-zone { border: 2px dashed #ccc; border-radius: 8px; padding: 40px; text-align: center; color: #999; cursor: pointer; transition: all 0.2s; }
+.drop-zone:hover, .drop-zone.dragover { border-color: #4CAF50; color: #4CAF50; background: #f0fff0; }
+.drop-zone.loaded { border-color: #4CAF50; color: #4CAF50; border-style: solid; padding: 16px; }
+select { width: 100%; padding: 10px; font-size: 15px; border: 1px solid #ddd; border-radius: 8px; margin-bottom: 12px; }
+.strategy-row { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; background: #eef5ff; padding: 10px 12px; border-radius: 8px; border-left: 4px solid #2196F3; }
+.strategy-row label { font-size: 14px; color: #555; white-space: nowrap; font-weight: 600; }
+.strategy-row select { flex: 1; min-width: 160px; margin-bottom: 0; }
+.progress-row { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; font-size: 14px; color: #555; }
+.progress-row .count { flex: 1; }
+.progress-row .count strong { color: #4CAF50; font-size: 16px; }
+.info { background: #f8f9fa; border-radius: 8px; padding: 12px; margin-bottom: 12px; font-size: 14px; color: #555; line-height: 1.6; }
+.info strong { color: #333; }
+.task-id-row { display: flex; gap: 8px; align-items: center; margin-top: 10px; padding: 10px; background: #fff8e1; border-radius: 6px; font-family: monospace; font-size: 13px; flex-wrap: wrap; }
+.task-id-row.done { background: #e8f5e9; }
+.task-id-row .label { color: #888; }
+.task-id-row .id { flex: 1; min-width: 200px; color: #333; font-weight: bold; word-break: break-all; }
+.btn { display: inline-block; padding: 12px 32px; font-size: 16px; font-weight: bold; border: none; border-radius: 8px; cursor: pointer; transition: all 0.2s; }
+.btn-sm { padding: 6px 12px; font-size: 13px; white-space: nowrap; }
+.btn-primary { background: #4CAF50; color: #fff; }
+.btn-primary:hover { background: #43a047; }
+.btn-primary:disabled { background: #ccc; cursor: not-allowed; }
+.btn-secondary { background: #2196F3; color: #fff; }
+.btn-secondary:hover { background: #1e88e5; }
+.btn-toggle-done { background: #4CAF50; color: #fff; }
+.btn-toggle-done.undone { background: #9e9e9e; }
+.btn-ghost { background: transparent; color: #666; border: 1px solid #ddd; }
+.btn-ghost:hover { background: #f5f5f5; color: #333; }
+.btn-danger-ghost { background: transparent; color: #c62828; border: 1px solid #ffcdd2; }
+.btn-danger-ghost:hover { background: #ffebee; }
+.btn-row { display: flex; gap: 12px; align-items: center; }
+.batch-status { font-size: 18px; font-weight: bold; color: #333; margin-bottom: 8px; }
+.preview { background: #f8f9fa; border-radius: 8px; padding: 12px; max-height: 200px; overflow-y: auto; font-family: monospace; font-size: 13px; color: #555; line-height: 1.5; margin-top: 12px; white-space: pre-wrap; }
+.success-msg { color: #4CAF50; font-weight: bold; font-size: 15px; margin-top: 8px; display: none; }
+.toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: #333; color: #fff; padding: 10px 20px; border-radius: 8px; font-size: 14px; z-index: 999; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+.toast.show { opacity: 1; }
+.overview-content { overflow-x: auto; max-height: 500px; overflow-y: auto; border: 1px solid #eee; border-radius: 8px; }
+.overview-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.overview-table th, .overview-table td { padding: 6px 10px; border-bottom: 1px solid #f0f0f0; border-right: 1px solid #f0f0f0; text-align: center; }
+.overview-table th { background: #f8f9fa; position: sticky; top: 0; font-weight: 600; color: #555; z-index: 1; }
+.overview-table td:first-child, .overview-table th:first-child { text-align: left; font-family: monospace; font-size: 12px; background: #fafafa; position: sticky; left: 0; }
+.overview-table th:first-child { z-index: 2; }
+.overview-table td.done { background: #e8f5e9; color: #2e7d32; font-weight: bold; }
+.overview-table td.todo { color: #bbb; }
+.overview-table tr:hover td:not(:first-child) { background: #fffbe6; }
+.overview-table tr:hover td.done { background: #c8e6c9; }
+.hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>📋 素材ID批量复制工具</h1>
+
+  <!-- Step 1: 加载文件 -->
+  <div class="card">
+    <h2>① 加载 Excel 文件</h2>
+    <div id="dropZone" class="drop-zone">
+      点击选择文件 或 拖拽 Excel 文件到这里
+      <input type="file" id="fileInput" accept=".xlsx,.xls" style="display:none">
+    </div>
+  </div>
+
+  <!-- Step 2: 选择任务 -->
+  <div id="step2" class="card hidden">
+    <h2>② 选择星广联投任务ID</h2>
+
+    <div class="strategy-row">
+      <label>🎯 当前策略:</label>
+      <select id="strategySelect" onchange="switchStrategy(this.value)"></select>
+      <button class="btn btn-sm btn-secondary" onclick="createStrategy()">+ 新建</button>
+      <button class="btn btn-sm btn-ghost" onclick="renameStrategy()">✏️ 改名</button>
+      <button class="btn btn-sm btn-danger-ghost" onclick="deleteStrategy()">🗑️ 删除</button>
+      <button class="btn btn-sm btn-ghost" onclick="toggleOverview()">📊 总览</button>
+    </div>
+
+    <div class="progress-row">
+      <div class="count">本策略进度：<strong id="doneCount">0</strong> / <span id="totalCount">0</span> 个任务已完成</div>
+      <button class="btn btn-sm btn-ghost" onclick="resetAllMarks()">重置本策略</button>
+    </div>
+
+    <select id="taskSelect">
+      <option value="">-- 请选择 --</option>
+    </select>
+    <div id="taskInfo" class="info hidden"></div>
+    <div id="taskIdRow" class="task-id-row hidden">
+      <span class="label">任务ID:</span>
+      <span class="id" id="taskIdText"></span>
+      <button class="btn btn-sm btn-secondary" onclick="copyTaskId()">📋 复制任务ID</button>
+      <button id="toggleDoneBtn" class="btn btn-sm btn-toggle-done undone" onclick="toggleCurrentDone()">⬜ 未完成</button>
+    </div>
+  </div>
+
+  <!-- Overview card -->
+  <div id="overviewCard" class="card hidden">
+    <h2>📊 跨策略进度总览（当前文件）</h2>
+    <div id="overviewContent" class="overview-content"></div>
+  </div>
+
+  <!-- Step 3: 分批复制 -->
+  <div id="step3" class="card hidden">
+    <h2>③ 复制素材ID</h2>
+    <div id="batchStatus" class="batch-status"></div>
+    <div class="btn-row">
+      <button id="copyBtn" class="btn btn-primary" onclick="copyCurrentBatch()">📋 复制到剪贴板</button>
+      <button id="nextBtn" class="btn btn-primary hidden" onclick="nextBatch()">下一批 →</button>
+    </div>
+    <div id="successMsg" class="success-msg">✅ 已复制！去创量 Ctrl+V 粘贴</div>
+    <div id="preview" class="preview"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+let taskMap = new Map(); // taskID -> [materialIDs]
+let currentMaterials = [];
+let batchIndex = 0;
+let totalBatches = 0;
+const BATCH_SIZE = 100;
+
+// 策略管理
+const DEFAULT_STRATEGY = '默认';
+let strategies = [];           // 全局策略列表（跨文件共享）
+let currentStrategy = DEFAULT_STRATEGY;
+let currentFileName = '';
+let doneTasks = new Set();     // 当前 (文件, 策略) 下已完成的任务ID
+
+function loadStrategies() {
+  try {
+    const s = localStorage.getItem('strategies');
+    strategies = s ? JSON.parse(s) : [];
+  } catch { strategies = []; }
+  if (strategies.length === 0) {
+    strategies = [DEFAULT_STRATEGY];
+    saveStrategies();
+  }
+}
+function saveStrategies() {
+  try { localStorage.setItem('strategies', JSON.stringify(strategies)); } catch {}
+}
+
+function doneStorageKey(strategyName) {
+  return 'copiedTasks::' + currentFileName + '::' + strategyName;
+}
+function currentStrategyMemoKey() { return 'currentStrategy::' + currentFileName; }
+
+function loadDoneTasks() {
+  try {
+    const s = localStorage.getItem(doneStorageKey(currentStrategy));
+    doneTasks = new Set(s ? JSON.parse(s) : []);
+  } catch { doneTasks = new Set(); }
+}
+function saveDoneTasks() {
+  try { localStorage.setItem(doneStorageKey(currentStrategy), JSON.stringify([...doneTasks])); } catch {}
+}
+
+function loadCurrentStrategyForFile() {
+  let saved = '';
+  try { saved = localStorage.getItem(currentStrategyMemoKey()) || ''; } catch {}
+  currentStrategy = (saved && strategies.includes(saved)) ? saved : strategies[0];
+}
+function saveCurrentStrategyForFile() {
+  try { localStorage.setItem(currentStrategyMemoKey(), currentStrategy); } catch {}
+}
+
+function switchStrategy(name) {
+  if (!name || !strategies.includes(name)) return;
+  currentStrategy = name;
+  saveCurrentStrategyForFile();
+  loadDoneTasks();
+  populateStrategySelect();
+  populateDropdown();
+  updateProgressCounter();
+  updateToggleDoneBtn();
+  if (!document.getElementById('overviewCard').classList.contains('hidden')) renderOverview();
+}
+
+function createStrategy() {
+  const raw = prompt('新建策略名（例如：北京男用户）:', '');
+  if (raw === null) return;
+  const name = raw.trim();
+  if (!name) { alert('策略名不能为空'); return; }
+  if (strategies.includes(name)) { alert('策略名已存在'); return; }
+  strategies.push(name);
+  saveStrategies();
+  switchStrategy(name);
+  showToast('✅ 已新建策略: ' + name);
+}
+
+function renameStrategy() {
+  const oldName = currentStrategy;
+  const raw = prompt('重命名策略 "' + oldName + '" 为：', oldName);
+  if (raw === null) return;
+  const newName = raw.trim();
+  if (!newName || newName === oldName) return;
+  if (strategies.includes(newName)) { alert('策略名已存在'); return; }
+  // 迁移所有 localStorage 里 ::oldName 结尾的键
+  const suffix = '::' + oldName;
+  const toMigrate = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith('copiedTasks::') && k.endsWith(suffix)) toMigrate.push(k);
+  }
+  toMigrate.forEach(oldKey => {
+    const val = localStorage.getItem(oldKey);
+    const newKey = oldKey.slice(0, -suffix.length) + '::' + newName;
+    localStorage.setItem(newKey, val);
+    localStorage.removeItem(oldKey);
+  });
+  strategies[strategies.indexOf(oldName)] = newName;
+  saveStrategies();
+  currentStrategy = newName;
+  saveCurrentStrategyForFile();
+  populateStrategySelect();
+  showToast('✅ 已重命名为: ' + newName);
+}
+
+function deleteStrategy() {
+  if (strategies.length === 1) { alert('至少保留一个策略，无法删除唯一的策略。'); return; }
+  const name = currentStrategy;
+  const doneCount = doneTasks.size;
+  const msg = '确定要删除策略 "' + name + '" 吗？\n\n' +
+    (doneCount > 0 ? '- 当前文件下会清除 ' + doneCount + ' 个已完成标记\n' : '') +
+    '- 其他文件下该策略的标记也会一并删除\n\n此操作不可撤销。';
+  if (!confirm(msg)) return;
+  const suffix = '::' + name;
+  const toRemove = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith('copiedTasks::') && k.endsWith(suffix)) toRemove.push(k);
+  }
+  toRemove.forEach(k => localStorage.removeItem(k));
+  strategies = strategies.filter(s => s !== name);
+  saveStrategies();
+  switchStrategy(strategies[0]);
+  showToast('🗑️ 已删除策略: ' + name);
+}
+
+function getDoneCountForStrategy(name) {
+  try {
+    const key = 'copiedTasks::' + currentFileName + '::' + name;
+    const s = localStorage.getItem(key);
+    if (!s) return 0;
+    const arr = JSON.parse(s);
+    return arr.filter(t => taskMap.has(t)).length;
+  } catch { return 0; }
+}
+
+function populateStrategySelect() {
+  const sel = document.getElementById('strategySelect');
+  sel.innerHTML = '';
+  const total = taskMap.size;
+  for (const s of strategies) {
+    const count = getDoneCountForStrategy(s);
+    const label = s + (total > 0 ? ' (' + count + '/' + total + ')' : '');
+    const opt = document.createElement('option');
+    opt.value = s;
+    opt.textContent = label;
+    if (s === currentStrategy) opt.selected = true;
+    sel.appendChild(opt);
+  }
+}
+
+// 文件拖拽/选择
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('dragover');
+  if (e.dataTransfer.files.length) loadFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', e => { if (e.target.files.length) loadFile(e.target.files[0]); });
+
+function loadFile(file) {
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const wb = XLSX.read(e.target.result, { type: 'array' });
+    const ws = wb.Sheets['Sheet1'] || wb.Sheets[wb.SheetNames[0]];
+    const data = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+    currentFileName = file.name;
+    loadCurrentStrategyForFile();
+    loadDoneTasks();
+    parseData(data);
+    dropZone.classList.add('loaded');
+    dropZone.textContent = '✅ ' + file.name;
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function parseData(data) {
+  let headerRow = -1;
+  for (let i = 0; i < Math.min(20, data.length); i++) {
+    if (String(data[i][1] || '').includes('素材ID')) { headerRow = i; break; }
+  }
+  if (headerRow === -1) { alert('找不到"媒体素材ID"列'); return; }
+
+  taskMap = new Map();
+  let currentTask = null;
+  for (let i = headerRow + 1; i < data.length; i++) {
+    const a = String(data[i][0] || '').trim();
+    const b = String(data[i][1] || '').trim();
+    if (a && a !== '总计') {
+      currentTask = a;
+      if (!taskMap.has(currentTask)) taskMap.set(currentTask, []);
+    }
+    if (currentTask && b && b !== '总计' && /^\d+$/.test(b.replace(/ /g, ''))) {
+      taskMap.get(currentTask).push(b);
+    }
+  }
+
+  populateStrategySelect();
+  populateDropdown();
+  updateProgressCounter();
+  document.getElementById('step2').classList.remove('hidden');
+}
+
+function populateDropdown() {
+  const select = document.getElementById('taskSelect');
+  const prev = select.value;
+  select.innerHTML = '<option value="">-- 请选择 (' + taskMap.size + '个任务) --</option>';
+  for (const [tid, mats] of taskMap) {
+    const batches = Math.ceil(mats.length / BATCH_SIZE);
+    const batchNote = batches > 1 ? ' ⚠️需' + batches + '批' : '';
+    const doneMark = doneTasks.has(tid) ? '✅ ' : '';
+    const opt = document.createElement('option');
+    opt.value = tid;
+    opt.textContent = doneMark + tid + ' → ' + mats.length + '个素材' + batchNote;
+    select.appendChild(opt);
+  }
+  if (prev && taskMap.has(prev)) select.value = prev;
+  select.onchange = onTaskSelect;
+}
+
+function updateProgressCounter() {
+  document.getElementById('doneCount').textContent = doneTasks.size;
+  document.getElementById('totalCount').textContent = taskMap.size;
+}
+
+function setTaskDone(tid, done) {
+  if (done) doneTasks.add(tid); else doneTasks.delete(tid);
+  saveDoneTasks();
+  populateDropdown();
+  populateStrategySelect();
+  updateProgressCounter();
+  updateToggleDoneBtn();
+  if (!document.getElementById('overviewCard').classList.contains('hidden')) renderOverview();
+}
+
+function toggleCurrentDone() {
+  const tid = document.getElementById('taskSelect').value;
+  if (!tid) return;
+  setTaskDone(tid, !doneTasks.has(tid));
+  showToast(doneTasks.has(tid) ? '✅ 已标记完成' : '⬜ 已取消标记');
+}
+
+function updateToggleDoneBtn() {
+  const tid = document.getElementById('taskSelect').value;
+  const btn = document.getElementById('toggleDoneBtn');
+  const row = document.getElementById('taskIdRow');
+  const done = tid && doneTasks.has(tid);
+  if (done) {
+    btn.textContent = '✅ 已完成';
+    btn.classList.remove('undone');
+    row.classList.add('done');
+  } else {
+    btn.textContent = '⬜ 未完成';
+    btn.classList.add('undone');
+    row.classList.remove('done');
+  }
+}
+
+function resetAllMarks() {
+  if (doneTasks.size === 0) { showToast('当前策略没有任何标记'); return; }
+  if (!confirm('清除策略 "' + currentStrategy + '" 下所有 ' + doneTasks.size + ' 个已完成标记？\n（其他策略不受影响）')) return;
+  doneTasks = new Set();
+  saveDoneTasks();
+  populateDropdown();
+  populateStrategySelect();
+  updateProgressCounter();
+  updateToggleDoneBtn();
+  if (!document.getElementById('overviewCard').classList.contains('hidden')) renderOverview();
+  showToast('已重置本策略所有标记');
+}
+
+function onTaskSelect() {
+  const tid = document.getElementById('taskSelect').value;
+  if (!tid) {
+    document.getElementById('step3').classList.add('hidden');
+    document.getElementById('taskInfo').classList.add('hidden');
+    document.getElementById('taskIdRow').classList.add('hidden');
+    return;
+  }
+
+  currentMaterials = taskMap.get(tid);
+  totalBatches = Math.ceil(currentMaterials.length / BATCH_SIZE);
+  batchIndex = 0;
+
+  const info = document.getElementById('taskInfo');
+  info.classList.remove('hidden');
+  info.innerHTML = '<strong>素材数量:</strong> ' + currentMaterials.length + '个 &nbsp;&nbsp; <strong>批次:</strong> ' + totalBatches + '批 (每批最多100个)';
+
+  document.getElementById('taskIdText').textContent = tid;
+  document.getElementById('taskIdRow').classList.remove('hidden');
+  updateToggleDoneBtn();
+
+  document.getElementById('step3').classList.remove('hidden');
+  updateBatchUI();
+}
+
+function updateBatchUI() {
+  const start = batchIndex * BATCH_SIZE;
+  const end = Math.min(start + BATCH_SIZE, currentMaterials.length);
+  const batch = currentMaterials.slice(start, end);
+
+  document.getElementById('batchStatus').textContent =
+    '第 ' + (batchIndex + 1) + '/' + totalBatches + ' 批 (' + batch.length + '个)';
+  document.getElementById('preview').textContent = batch.join('\n');
+  document.getElementById('copyBtn').disabled = false;
+  document.getElementById('copyBtn').textContent = '📋 复制到剪贴板';
+  document.getElementById('successMsg').style.display = 'none';
+  document.getElementById('nextBtn').classList.add('hidden');
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (err) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } finally { document.body.removeChild(ta); }
+  }
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => t.classList.remove('show'), 1600);
+}
+
+async function copyTaskId() {
+  const tid = document.getElementById('taskSelect').value;
+  if (!tid) return;
+  await copyText(tid);
+  showToast('✅ 已复制任务ID: ' + tid);
+}
+
+async function copyCurrentBatch() {
+  const start = batchIndex * BATCH_SIZE;
+  const end = Math.min(start + BATCH_SIZE, currentMaterials.length);
+  const batch = currentMaterials.slice(start, end);
+  const text = batch.join('\n');
+
+  await copyText(text);
+  document.getElementById('successMsg').style.display = 'block';
+  document.getElementById('copyBtn').textContent = '✅ 已复制';
+  document.getElementById('copyBtn').disabled = true;
+
+  if (batchIndex < totalBatches - 1) {
+    document.getElementById('nextBtn').classList.remove('hidden');
+  } else {
+    document.getElementById('successMsg').textContent = '✅ 全部完成！最后一批已复制，已在 "' + currentStrategy + '" 策略下自动标记';
+    const tid = document.getElementById('taskSelect').value;
+    if (tid && !doneTasks.has(tid)) setTaskDone(tid, true);
+  }
+}
+
+function nextBatch() {
+  batchIndex++;
+  document.getElementById('successMsg').textContent = '✅ 已复制！去创量 Ctrl+V 粘贴';
+  updateBatchUI();
+}
+
+// 跨策略总览
+function toggleOverview() {
+  const card = document.getElementById('overviewCard');
+  const hidden = card.classList.toggle('hidden');
+  if (!hidden) renderOverview();
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function renderOverview() {
+  const container = document.getElementById('overviewContent');
+  if (!taskMap.size) { container.innerHTML = '<em style="padding:12px;display:block;">请先加载文件</em>'; return; }
+
+  const stratDone = strategies.map(s => {
+    try {
+      const arr = JSON.parse(localStorage.getItem('copiedTasks::' + currentFileName + '::' + s) || '[]');
+      return new Set(arr);
+    } catch { return new Set(); }
+  });
+
+  let html = '<table class="overview-table"><thead><tr><th>任务ID</th>';
+  strategies.forEach(s => {
+    const count = stratDone[strategies.indexOf(s)].size;
+    html += '<th>' + escapeHtml(s) + '<br><span style="font-weight:normal;color:#888;font-size:11px;">' + count + '/' + taskMap.size + '</span></th>';
+  });
+  html += '</tr></thead><tbody>';
+  for (const [tid] of taskMap) {
+    html += '<tr><td>' + tid + '</td>';
+    strategies.forEach((s, i) => {
+      const done = stratDone[i].has(tid);
+      html += '<td class="' + (done ? 'done' : 'todo') + '">' + (done ? '✅' : '⬜') + '</td>';
+    });
+    html += '</tr>';
+  }
+  html += '</tbody></table>';
+  container.innerHTML = html;
+}
+
+// 页面启动时加载全局策略
+loadStrategies();
+</script>
+</body>
+</html>
